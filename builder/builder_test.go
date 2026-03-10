@@ -15,6 +15,8 @@ import (
 	fontpkg "github.com/brainplusplus/go-qr-code/label/font"
 	marginpkg "github.com/brainplusplus/go-qr-code/label/margin"
 	"github.com/brainplusplus/go-qr-code/writer"
+	"github.com/makiuchi-d/gozxing"
+	gozxingqrcode "github.com/makiuchi-d/gozxing/qrcode"
 )
 
 func TestBuilderMirrorsUpstreamPNGFlow(t *testing.T) {
@@ -120,6 +122,63 @@ func TestBuilderSupportsFluentPNGUsage(t *testing.T) {
 
 	if got := img.Bounds().Dx(); got != 520 {
 		t.Fatalf("unexpected width: %d", got)
+	}
+}
+
+func TestBuilderSupportsRealWorldFluentPNGUsageFromSprintNote(t *testing.T) {
+	filename := "downloaded-qrcode.png"
+	companyID := "nutrima-company-42"
+	batchName := "batch-maret-2026"
+	qrCode := "AUTH-NUTRIMA-QR-20260311"
+	urlQRCode := "https://link.ottentiq.com/nutrima/" + qrCode
+	path := filepath.Join(t.TempDir(), companyID, batchName, filename)
+
+	result, err := builder.Create().
+		Writer(writer.NewPNGWriter()).
+		WriterOptions(map[string]any{}).
+		Data(urlQRCode).
+		Encoding(encoding.New("UTF-8")).
+		ErrorCorrectionLevel(qrcode.ErrorCorrectionLevelHigh).
+		Size(500).
+		Margin(10).
+		RoundBlockSizeMode(qrcode.RoundBlockSizeModeMargin).
+		LabelText(qrCode).
+		LabelFont(fontpkg.NotoSans(36)).
+		LabelAlignment(label.AlignmentCenter).
+		ValidateResult(false).
+		Build()
+	if err != nil {
+		t.Fatalf("build failed: %v", err)
+	}
+
+	if err := result.SaveToFile(path); err != nil {
+		t.Fatalf("save failed: %v", err)
+	}
+
+	savedBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read failed: %v", err)
+	}
+	if !bytes.Equal(savedBytes, result.Bytes()) {
+		t.Fatalf("saved bytes mismatch")
+	}
+
+	img, err := png.Decode(bytes.NewReader(savedBytes))
+	if err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+
+	decodedBitmap, err := gozxing.NewBinaryBitmapFromImage(img)
+	if err != nil {
+		t.Fatalf("prepare saved png for qr decode: %v", err)
+	}
+
+	decodedResult, err := gozxingqrcode.NewQRCodeReader().Decode(decodedBitmap, nil)
+	if err != nil {
+		t.Fatalf("decode saved qr payload: %v", err)
+	}
+	if got := decodedResult.GetText(); got != urlQRCode {
+		t.Fatalf("unexpected decoded payload: got %q want %q", got, urlQRCode)
 	}
 }
 
